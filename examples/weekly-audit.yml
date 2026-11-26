@@ -1,0 +1,35 @@
+# Copy to .github/workflows/ in a private admin repository.
+# Needs a repository secret AUDIT_TOKEN with read access to the organization.
+name: Weekly GitHub access audit
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install the auditor
+        # Pinned to a release tag: never run unreviewed code with an org-wide token.
+        run: pip install git+https://github.com/Danielshd/github-access-auditor.git@v0.1.0
+
+      - name: Run the audit
+        env:
+          GITHUB_TOKEN: ${{ secrets.AUDIT_TOKEN }}
+        run: gh-access-audit --org ${{ github.repository_owner }} --out audit --fail-on high
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: github-access-audit
+          path: audit/
