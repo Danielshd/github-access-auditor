@@ -14,6 +14,7 @@ import httpx
 
 from .collector import collect
 from .demo import demo_snapshot
+from .diff import CompareError, write_changes
 from .github import GitHubClient, GitHubError
 from .report import write_reports
 from .rules import SEVERITIES, Thresholds, evaluate
@@ -28,6 +29,12 @@ def build_parser() -> argparse.ArgumentParser:
     source.add_argument("--org", help="GitHub organization to audit (token in GITHUB_TOKEN)")
     source.add_argument("--demo", action="store_true", help="audit a built-in fictional org")
     p.add_argument("--out", type=Path, help="output folder (default: audit-<org>-<date>)")
+    p.add_argument(
+        "--compare",
+        type=Path,
+        metavar="PREVIOUS_DIR",
+        help="folder of an earlier run: also write changes.md with what changed since then",
+    )
     p.add_argument(
         "--skip-direct",
         action="store_true",
@@ -51,6 +58,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING, format="%(message)s")
 
+    if args.compare and not (args.compare / "findings.csv").is_file():
+        print(f"Error: {args.compare} is not a report folder from an earlier run", file=sys.stderr)
+        return 2
+
     if args.demo:
         snap = demo_snapshot()
     else:
@@ -72,6 +83,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     findings = evaluate(snap, limits)
     out_dir = args.out or Path(f"audit-{snap.org}-{date.today().isoformat()}")
+    if args.compare and args.compare.resolve() == out_dir.resolve():
+        print("Error: --compare and --out must be different folders", file=sys.stderr)
+        return 2
     write_reports(snap, findings, out_dir)
 
     counts = Counter(f.severity for f in findings)
@@ -79,6 +93,14 @@ def main(argv: list[str] | None = None) -> int:
     for reason in snap.skipped_checks:
         print(f"Not checked: {reason}")
     print(f"Report: {out_dir / 'report.md'}")
+    if args.compare:
+        try:
+            changes_path, summary = write_changes(args.compare, out_dir)
+        except CompareError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        print(f"Since {args.compare}: {summary}")
+        print(f"Changes: {changes_path}")
 
     if args.fail_on != "never":
         threshold = SEVERITIES.index(args.fail_on.upper())

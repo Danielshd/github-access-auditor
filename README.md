@@ -124,10 +124,20 @@ gh-access-audit --org my-company --out ./audit
 --team-admin-limit N         default 10
 --fail-on high|medium|low|never
                              exit code 1 if a finding at this severity or above exists
+--compare PREVIOUS_DIR       folder of an earlier run: also writes changes.md
+                             (new and resolved findings, access added, removed or changed)
 -v                           show progress
 ```
 
 Exit codes: `0` audit done (no finding at the `--fail-on` level), `1` findings at or above `--fail-on`, `2` the audit could not run (missing token, API or network error).
+
+### See what changed since the last run
+
+```bash
+gh-access-audit --org my-company --out ./audit-2026-12-22 --compare ./audit-2026-12-15
+```
+
+`changes.md` lists new and resolved findings, members who joined or left, and team or direct access that was added, removed or changed (for example `payments / billing-api: maintain → admin`). It reads the CSV files, so any earlier report folder works. Compare runs made with the same options: a run with `--skip-direct` has no direct-access rows to compare.
 
 ### Run it every week in GitHub Actions
 
@@ -150,6 +160,7 @@ gh_access_auditor/
 ├── collector.py  # builds the Snapshot (who has access to what)
 ├── rules.py      # the 8 least-privilege rules
 ├── report.py     # report.md + CSV files
+├── diff.py       # --compare: changes.md between two runs
 └── demo.py       # fictional org for --demo and tests
 examples/weekly-audit.yml
 tests/
@@ -160,7 +171,7 @@ tests/
 - One organization per run (an enterprise-wide mode would loop over all orgs).
 - Uses the REST API: about 2 calls per team plus 1 per repository. GraphQL would need fewer calls on huge orgs.
 - Custom repository roles are mapped to their closest built-in permission.
-- Next: compare two runs to show what changed, and map teams to identity-provider (SSO) groups to find access that bypasses the IdP.
+- Next: map teams to identity-provider (SSO) groups to find access that bypasses the IdP.
 
 ## License
 
